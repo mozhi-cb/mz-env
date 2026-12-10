@@ -1,0 +1,26 @@
+/* mz_env demo — environment variable helpers (prints whatever is set). */
+import mz_env
+
+echo("home_dir:     " + mz_env.home_dir())
+echo("platform:     " + mz_env.platform_hint())
+echo("has PATH:     " + string(mz_env.has("PATH")))
+echo("has MISSING:  " + string(mz_env.has("__MZ_ENV_NO_SUCH_VAR_XYZ__")))
+echo("get_or:       " + mz_env.get_or("__MZ_ENV_NO_SUCH_VAR_XYZ__", "default-value"))
+
+let req = mz_env.require("PATH")
+echo("require PATH: " + string(req.ok) + " (" + string(len(req.value)) + " characters)")
+
+let gi = mz_env.get_int("__MZ_ENV_TEST_INT")
+if gi.ok {
+    echo("get_int:      42 (parsed from __MZ_ENV_TEST_INT)")
+} else {
+    echo("get_int:      clean not-set error: " + gi.error)
+}
+
+let snap = mz_env.snapshot(["HOME", "PATH", "__MZ_ENV_NO_SUCH_VAR_XYZ__"])
+echo("snapshot:     " + string(snap.len()) + " entries; HOME present: " + string(snap.has("HOME")))
+
+echo("sandbox_note: " + mz_env.sandbox_note())
+
+let bad = mz_env.get_int("HOME")
+echo("invalid input handled: " + string(bad.ok) + " / " + bad.error)

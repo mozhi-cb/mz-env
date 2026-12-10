@@ -1,0 +1,163 @@
+/* mz_env — environment variable access helpers for Mozhi.
+ * Built on the global env() builtin and the native fs module. Every
+ * public function validates its arguments first and never triggers a
+ * native abort. */
+
+import fs
+
+pub fn get(name) {
+    if typeof(name) != "string" {
+        return {ok: false, error: "get: name must be a string, got " + typeof(name)}
+    }
+    if len(name) == 0 {
+        return {ok: false, error: "get: name must not be empty"}
+    }
+    return env(name)
+}
+
+pub fn has(name) {
+    if typeof(name) != "string" {
+        return false
+    }
+    if len(name) == 0 {
+        return false
+    }
+    return env(name) != null
+}
+
+pub fn get_or(name, default) {
+    if typeof(name) != "string" {
+        return {ok: false, error: "get_or: name must be a string, got " + typeof(name)}
+    }
+    if len(name) == 0 {
+        return {ok: false, error: "get_or: name must not be empty"}
+    }
+    let v = env(name)
+    if v == null {
+        return default
+    }
+    return v
+}
+
+pub fn get_int(name) {
+    if typeof(name) != "string" {
+        return {ok: false, error: "get_int: name must be a string, got " + typeof(name)}
+    }
+    if len(name) == 0 {
+        return {ok: false, error: "get_int: name must not be empty"}
+    }
+    let raw = env(name)
+    if raw == null {
+        return {ok: false, error: "get_int: environment variable '" + name + "' is not set"}
+    }
+    let t = raw
+    let neg = false
+    if len(t) > 0 {
+        if slice(t, 0, 1) == "-" {
+            neg = true
+            t = slice(t, 1, len(t))
+        }
+    }
+    if len(t) == 0 {
+        return {ok: false, error: "get_int: value of '" + name + "' is not a valid integer: '" + raw + "'"}
+    }
+    let n = 0
+    let i = 0
+    while i < len(t) {
+        let d = ord(slice(t, i, i + 1)) - 48
+        if d < 0 or d > 9 {
+            return {ok: false, error: "get_int: value of '" + name + "' is not a valid integer: '" + raw + "'"}
+        }
+        if n > 900000000000000000 {
+            return {ok: false, error: "get_int: value of '" + name + "' exceeds the supported magnitude (9e17)"}
+        }
+        n = n * 10 + d
+        i = i + 1
+    }
+    if neg {
+        n = 0 - n
+    }
+    return {ok: true, value: n}
+}
+
+pub fn require(name) {
+    if typeof(name) != "string" {
+        return {ok: false, error: "require: name must be a string, got " + typeof(name)}
+    }
+    if len(name) == 0 {
+        return {ok: false, error: "require: name must not be empty"}
+    }
+    let v = env(name)
+    if v == null {
+        return {ok: false, error: "require: environment variable '" + name + "' is not set"}
+    }
+    return {ok: true, value: v}
+}
+
+pub fn get_bool(name) {
+    if typeof(name) != "string" {
+        return {ok: false, error: "get_bool: name must be a string, got " + typeof(name)}
+    }
+    if len(name) == 0 {
+        return {ok: false, error: "get_bool: name must not be empty"}
+    }
+    let raw = env(name)
+    if raw == null {
+        return {ok: false, error: "get_bool: environment variable '" + name + "' is not set"}
+    }
+    let t = raw.lower()
+    if t == "1" or t == "true" or t == "yes" or t == "on" {
+        return {ok: true, value: true}
+    }
+    if t == "0" or t == "false" or t == "no" or t == "off" {
+        return {ok: true, value: false}
+    }
+    return {ok: false, error: "get_bool: value of '" + name + "' is not a recognized boolean: '" + raw + "' (accepted: 1/true/yes/on, 0/false/no/off)"}
+}
+
+pub fn home_dir() {
+    let h = env("HOME")
+    if h == null {
+        return null
+    }
+    return h
+}
+
+pub fn snapshot(names) {
+    if typeof(names) != "array" {
+        return {ok: false, error: "snapshot: expected an array of variable names, got " + typeof(names)}
+    }
+    let out = {}
+    let i = 0
+    while i < len(names) {
+        let nm = names[i]
+        if typeof(nm) != "string" {
+            return {ok: false, error: "snapshot: element at index " + string(i) + " must be a string, got " + typeof(nm)}
+        }
+        if len(nm) == 0 {
+            return {ok: false, error: "snapshot: element at index " + string(i) + " must not be empty"}
+        }
+        out.set(nm, env(nm))
+        i = i + 1
+    }
+    return out
+}
+
+pub fn sandbox_note() {
+    let root = fs.get_root()
+    return "Mozhi sandboxes filesystem access: fs.get_root() = '" + root + "'. All fs paths are interpreted relative to this root; escaping it is rejected."
+}
+
+pub fn platform_hint() {
+    let os = env("OS")
+    if os == "Windows_NT" {
+        return "windows (env OS=Windows_NT)"
+    }
+    let home = env("HOME")
+    if home != null {
+        if slice(home, 0, 1) == "/" {
+            return "unix-like (posix-style HOME; linux or macos)"
+        }
+    }
+    return "unknown (no platform signals found)"
+}

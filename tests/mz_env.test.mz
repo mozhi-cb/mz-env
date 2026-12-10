@@ -1,0 +1,89 @@
+import mz_env
+
+let MISSING = "__MZ_ENV_NO_SUCH_VAR_XYZ__"
+
+# --- get ----------------------------------------------------------
+assert_eq(mz_env.get(MISSING), null, "get returns null for missing variable")
+assert_eq(typeof(mz_env.get("PATH")), "string", "get returns a string for set variables")
+assert(len(mz_env.get("PATH")) > 0, "get PATH value is non-empty")
+assert_eq(mz_env.get("").ok, false, "get rejects empty name")
+assert_eq(mz_env.get(42).ok, false, "get rejects non-string name")
+
+# --- has ----------------------------------------------------------
+assert_eq(mz_env.has("PATH"), true, "has is true for set variables")
+assert_eq(mz_env.has(MISSING), false, "has is false for missing variables")
+assert_eq(mz_env.has(""), false, "has rejects empty name")
+assert_eq(mz_env.has(7), false, "has rejects non-string name")
+
+# --- get_or -------------------------------------------------------
+assert_eq(mz_env.get_or(MISSING, "fallback"), "fallback", "get_or returns default when missing")
+assert_eq(mz_env.get_or(MISSING, 99), 99, "get_or passes through non-string defaults")
+assert_eq(typeof(mz_env.get_or("PATH", "unused")), "string", "get_or returns the value when set")
+assert_eq(mz_env.get_or("", "x").ok, false, "get_or rejects empty name")
+assert_eq(mz_env.get_or(null, "x").ok, false, "get_or rejects non-string name")
+
+# --- require ------------------------------------------------------
+let rq = mz_env.require("PATH")
+assert_eq(rq.ok, true, "require succeeds for set variables")
+assert_eq(typeof(rq.value), "string", "require returns the string value")
+let rq2 = mz_env.require(MISSING)
+assert_eq(rq2.ok, false, "require fails for missing variables")
+assert_eq(mz_env.require("").ok, false, "require rejects empty name")
+assert_eq(mz_env.require(11).ok, false, "require rejects non-string name")
+
+# --- get_int ------------------------------------------------------
+let gi_missing = mz_env.get_int(MISSING)
+assert_eq(gi_missing.ok, false, "get_int reports clean error when unset")
+assert_eq(mz_env.get_int("HOME").ok, false, "get_int rejects non-numeric values")
+assert_eq(mz_env.get_int("").ok, false, "get_int rejects empty name")
+assert_eq(mz_env.get_int(3).ok, false, "get_int rejects non-string name")
+# success path is exercised when the harness exports __MZ_ENV_TEST_INT;
+# otherwise the not-set branch is deterministic and still asserted.
+let gi = mz_env.get_int("__MZ_ENV_TEST_INT")
+if gi.ok {
+    assert_eq(gi.value, 42, "get_int parses an integer value")
+} else {
+    assert_eq(gi.error, "get_int: environment variable '__MZ_ENV_TEST_INT' is not set", "get_int clean not-set error")
+}
+
+# --- get_bool -----------------------------------------------------
+let gb_missing = mz_env.get_bool(MISSING)
+assert_eq(gb_missing.ok, false, "get_bool reports clean error when unset")
+assert_eq(mz_env.get_bool("HOME").ok, false, "get_bool rejects unrecognized values")
+assert_eq(mz_env.get_bool(5).ok, false, "get_bool rejects non-string name")
+let gb = mz_env.get_bool("__MZ_ENV_TEST_BOOL")
+if gb.ok {
+    assert_eq(gb.value, true, "get_bool parses a boolean value")
+} else {
+    assert_eq(gb.error, "get_bool: environment variable '__MZ_ENV_TEST_BOOL' is not set", "get_bool clean not-set error")
+}
+
+# --- home_dir -----------------------------------------------------
+let hd = mz_env.home_dir()
+if hd == null {
+    assert(true, "home_dir returns null when HOME is unset")
+} else {
+    assert_eq(typeof(hd), "string", "home_dir returns a string when HOME is set")
+}
+
+# --- snapshot -----------------------------------------------------
+let snap = mz_env.snapshot(["PATH", MISSING])
+assert_eq(typeof(snap), "map", "snapshot returns a map")
+assert_eq(snap.len(), 2, "snapshot has one entry per name")
+assert_eq(snap.has("PATH"), true, "snapshot includes set variables")
+assert_eq(snap[MISSING], null, "snapshot maps missing variables to null")
+assert_eq(mz_env.snapshot("PATH").ok, false, "snapshot rejects non-array input")
+assert_eq(mz_env.snapshot(["ok", 4]).ok, false, "snapshot rejects non-string element")
+assert_eq(mz_env.snapshot([]).len(), 0, "snapshot of empty name list")
+
+# --- sandbox_note -------------------------------------------------
+let note = mz_env.sandbox_note()
+assert_eq(typeof(note), "string", "sandbox_note returns a string")
+assert(index(note, "fs.get_root()") >= 0, "sandbox_note documents fs.get_root()")
+
+# --- platform_hint ------------------------------------------------
+let ph = mz_env.platform_hint()
+assert_eq(typeof(ph), "string", "platform_hint returns a string")
+assert(index(ph, "unix-like") >= 0 or index(ph, "windows") >= 0 or index(ph, "unknown") >= 0, "platform_hint names a known platform class")
+
+echo("mz_env: all tests passed")
